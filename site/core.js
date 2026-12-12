@@ -1,6 +1,7 @@
 // Next Ctrl record core (build step B2). Pure functions shared by the app and the /today skill.
 // The record is items.json in the person's private repo (TD-R05):
 //   { version: 1, items: [{ id, text, due, created, done, updatedAt, by }] }
+// `due` is a date, or null for Some day: no date yet, never rolls.
 // Every edit is a small change object, applied to whatever record was last read.
 // That way a save refused for a stale sha can read again and reapply just its own
 // change (TD-R07). Nothing here touches the network; the reader and writer are passed in.
@@ -55,7 +56,7 @@ export function parseRecord(text) {
   for (const it of data.items) {
     if (!it || typeof it.id !== 'string' || !it.id) throw broken('An item has no id');
     if (typeof it.text !== 'string') throw broken(`Item ${it.id} has no text`);
-    if (!YMD.test(it.due)) throw broken(`Item ${it.id} has no due date`);
+    if (it.due !== null && !YMD.test(it.due)) throw broken(`Item ${it.id} has no due date`);
   }
   return data;
 }
@@ -64,15 +65,21 @@ export function serialize(record) {
   return JSON.stringify(record, null, 2) + '\n';
 }
 
-/* ---------- the two lists (TD-R02, TD-R04) ---------- */
+/* ---------- the three lists (TD-R02, TD-R04) ---------- */
 
-// Today holds unfinished items due today or earlier; Tomorrow holds the rest.
+export const DAYS = ['today', 'tomorrow', 'someday'];
+export const DAY_NAME = { today: 'Today', tomorrow: 'Tomorrow', someday: 'Some day' };
+
+// Today holds unfinished items due today or earlier; Tomorrow holds the rest of the
+// dated ones; Some day holds the ones with no date (due null), which never roll.
 // Order is the order in the file, which is the order they were added (TD-U10).
 export function view(record, today) {
-  const out = { today: [], tomorrow: [] };
+  const out = { today: [], tomorrow: [], someday: [] };
   for (const it of record.items) {
     if (it.done) continue;
-    if (it.due <= today) {
+    if (it.due === null) {
+      out.someday.push({ ...it, rolled: 0, rolledLabel: '' });
+    } else if (it.due <= today) {
       const rolled = daysBetween(it.due, today);
       out.today.push({ ...it, rolled, rolledLabel: rolled >= ROLLED_SHOWN_FROM ? `${rolled} days` : '' });
     } else {
@@ -83,7 +90,19 @@ export function view(record, today) {
 }
 
 export function dayOf(item, today) {
+  if (item.due === null) return 'someday';
   return item.due <= today ? 'today' : 'tomorrow';
+}
+// The `due` a day name stands for, as of today.
+export function dueFor(day, today) {
+  if (day === 'today') return today;
+  if (day === 'tomorrow') return addDays(today, 1);
+  if (day === 'someday') return null;
+  throw new RecordError(`Unknown day: ${day}`);
+}
+// What a due date reads as in words, for commit messages and replies.
+export function dayWords(due, today) {
+  return due === null ? 'some day' : due > today ? 'tomorrow' : 'today';
 }
 
 /* ---------- making changes ---------- */
@@ -110,16 +129,16 @@ export function cleanText(text) {
   return t.slice(0, MAX_TEXT);
 }
 
-// One item to add. `day` is 'today' or 'tomorrow'. The id is fixed here, so
+// One item to add. `day` is 'today', 'tomorrow' or 'someday'. The id is fixed here, so
 // applying the same change twice never adds it twice (TD-R07 retry).
 export function addChange(text, day, { today, now = Date.now(), by = 'app', id } = {}) {
-  if (day !== 'today' && day !== 'tomorrow') throw new RecordError(`Unknown day: ${day}`);
+  const due = dueFor(day, today);
   return {
     type: 'add',
     item: {
       id: id || newId(now),
       text: cleanText(text),
-      due: day === 'tomorrow' ? addDays(today, 1) : today,
+      due,
       created: today,
       done: false,
       updatedAt: now,
@@ -132,11 +151,13 @@ export const unfinishChange = (id) => ({ type: 'unfinish', id });
 export const editChange = (id, text) => ({ type: 'edit', id, text: cleanText(text) });
 export const setDueChange = (id, due) => ({ type: 'move', id, due });
 
-// Swipe left: the other day from where it shows now (TD-R30). The target date is
-// fixed in the change, so a retry moves it to the same place.
-export function moveChange(record, id, today) {
+// Swipe left: Today and Tomorrow swap; Some day comes in to Today (TD-R30).
+// Pass `to` ('today', 'tomorrow', 'someday') to send it somewhere in particular.
+// The target date is fixed in the change, so a retry moves it to the same place.
+export function moveChange(record, id, today, to) {
   const it = find(record, id);
-  return setDueChange(id, dayOf(it, today) === 'today' ? addDays(today, 1) : today);
+  if (!to) to = dayOf(it, today) === 'today' ? 'tomorrow' : 'today';
+  return setDueChange(id, dueFor(to, today));
 }
 
 function find(record, id) {
@@ -196,10 +217,10 @@ export function pastedLines(text) {
 export function commitMessage(change, record, today) {
   const textOf = (id) => record.items.find((i) => i.id === id)?.text ?? id;
   switch (change.type) {
-    case 'add': return `Add${change.item.due > today ? ' for tomorrow' : ''}: ${change.item.text}`;
+    case 'add': { const w = dayWords(change.item.due, today); return `Add${w === 'today' ? '' : ` for ${w}`}: ${change.item.text}`; }
     case 'finish': return `Done: ${textOf(change.id)}`;
     case 'unfinish': return `Undo done: ${textOf(change.id)}`;
-    case 'move': return `Move to ${change.due > today ? 'tomorrow' : 'today'}: ${textOf(change.id)}`;
+    case 'move': return `Move to ${dayWords(change.due, today)}: ${textOf(change.id)}`;
     case 'edit': return `Edit: ${change.text}`;
     case 'batch':
       return change.changes.length === 1

@@ -101,11 +101,15 @@ async function refresh() {
 const textOf = (id) => shown().items.find((i) => i.id === id)?.text ?? '';
 
 function finish(id) { const t = textOf(id); change(C.finishChange(id), `Finished: ${t}`); }
-function move(id) {
+// Move with no `to`: Today goes to Tomorrow; Tomorrow and Some day come in to Today.
+function move(id, to) {
   const r = shown();
-  const c = C.moveChange(r, id, today);
-  change(c, `Moved to ${c.due > today ? 'Tomorrow' : 'Today'}: ${textOf(id)}`);
+  const c = C.moveChange(r, id, today, to);
+  if (r.items.find((i) => i.id === id)?.due === c.due) return;
+  change(c, `Moved to ${C.DAY_NAME[C.dayOf({ due: c.due }, today)]}: ${textOf(id)}`);
 }
+// Where a row goes with a plain move, and whether it can go to Some day.
+const nextDay = (day) => (day === 'today' ? 'tomorrow' : 'today');
 function add(text, day) {
   try { change(C.addChange(text, day, { today, by: 'app' })); return true; } catch { return false; }
 }
@@ -144,21 +148,23 @@ function renderLeds() {
 // on touch the words are the row, and it swipes (TD-U04, TD-U05).
 const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 8.2l2.6 2.6L12 5.4"/></svg>';
 function rowHtml(it, day) {
-  const id = esc(it.id), text = esc(it.text), other = day === 'today' ? 'Tomorrow' : 'Today';
-  return `<li><div class="under" aria-hidden="true"></div><div class="line" data-id="${id}" data-day="${day}">`
+  const id = esc(it.id), text = esc(it.text), other = C.DAY_NAME[nextDay(day)];
+  return `<li><div class="under" aria-hidden="true"><span class="hold"></span><span class="lbl"></span></div><div class="line" data-id="${id}" data-day="${day}">`
     + `<button type="button" class="check" data-act="check" aria-label="Finish: ${text}" title="Finish"><span class="ring">${CHECK}</span></button>`
     + `<button type="button" class="row" data-id="${id}" data-day="${day}"><span class="t">${text}</span>${it.rolledLabel ? `<span class="rolled mono">${esc(it.rolledLabel)}</span>` : ''}</button>`
-    + `<button type="button" class="mv" data-act="mv" aria-label="Move to ${other.toLowerCase()}: ${text}">→ ${other}</button>`
-    + '</div></li>';
+    + `<span class="acts"><button type="button" class="mv" data-act="mv" aria-label="Move to ${other.toLowerCase()}: ${text}">→ ${other}</button>`
+    + (day === 'someday' ? '' : `<button type="button" class="mv" data-act="sd" aria-label="Move to some day: ${text}">→ Some day</button>`)
+    + '</span></div></li>';
 }
 
 
 function areaHtml(day, title, items, empty) {
   const primary = day === 'today' ? ' primary' : '';
-  return `<section class="area" aria-labelledby="h-${day}">
+  const label = day === 'someday' ? 'some day' : day;
+  return `<section class="area ${day}" aria-labelledby="h-${day}">
 <h2 id="h-${day}">${title}<span class="count mono">${items.length}</span></h2>
 ${items.length ? `<ul class="rows">${items.map((it) => rowHtml(it, day)).join('')}</ul>` : `<p class="empty">${empty}</p>`}
-<form class="addline" data-day="${day}"><label class="sr" for="add-${day}">Add for ${day}</label><input class="field" id="add-${day}" placeholder="Add for ${day}…" autocomplete="off" enterkeyhint="done"><button class="key${primary}" type="submit">Add</button></form>
+<form class="addline" data-day="${day}"><label class="sr" for="add-${day}">Add for ${label}</label><input class="field" id="add-${day}" placeholder="Add for ${label}…" autocomplete="off" enterkeyhint="done"><button class="key${primary}" type="submit">Add</button></form>
 </section>`;
 }
 
@@ -172,11 +178,12 @@ function renderLists() {
   const kept = document.activeElement && document.activeElement.classList.contains('field') ? document.activeElement.id : null;
   const keptVal = kept ? document.activeElement.value : '';
   $app.innerHTML = `${note ? `<div class="strip${status === 'fault' ? ' fault' : ''}"><p>${esc(note)}</p>${noteGuide ? `<a class="key" href="${GUIDE}">How to make a token</a><button type="button" class="key primary" data-act="reconnect">Connect again</button>` : ''}</div>` : ''}
-<div class="lists">${areaHtml('today', 'Today', v.today, 'All clear for today.')}${areaHtml('tomorrow', 'Tomorrow', v.tomorrow, 'Nothing planned.')}</div>
-<p class="keys">Keys: <span class="mono">↑ ↓</span> move between items · <span class="mono">Enter</span> open · <span class="mono">D</span> done · <span class="mono">M</span> move to the other day · <span class="mono">Z</span> undo</p>
+<div class="lists">${areaHtml('today', 'Today', v.today, 'All clear for today.')}${areaHtml('tomorrow', 'Tomorrow', v.tomorrow, 'Nothing planned.')}${areaHtml('someday', 'Some day', v.someday, 'Nothing parked. Things with no day yet wait here.')}</div>
+<p class="keys">Keys: <span class="mono">↑ ↓</span> move between items · <span class="mono">Enter</span> open · <span class="mono">D</span> done · <span class="mono">M</span> move to the next day · <span class="mono">S</span> some day · <span class="mono">Z</span> undo</p>
+<p class="swipes">Swipe left to finish. Swipe right for tomorrow; keep holding for Some day.</p>
 <form class="addbar" id="addbar" aria-label="Add an item">
-<span class="seg" role="group" aria-label="Day"><button type="button" data-day="today" aria-pressed="${addDay === 'today'}">Today</button><button type="button" data-day="tomorrow" aria-pressed="${addDay === 'tomorrow'}">Tmrw</button></span>
-<label class="sr" for="add-bar">New item</label><input class="field" id="add-bar" placeholder="Add for ${addDay}…" autocomplete="off" enterkeyhint="done">
+<span class="seg" role="group" aria-label="Day"><button type="button" data-day="today" aria-pressed="${addDay === 'today'}">Today</button><button type="button" data-day="tomorrow" aria-pressed="${addDay === 'tomorrow'}" aria-label="Tomorrow">Tmrw</button><button type="button" data-day="someday" aria-pressed="${addDay === 'someday'}" aria-label="Some day">Some</button></span>
+<label class="sr" for="add-bar">New item</label><input class="field" id="add-bar" placeholder="Add…" autocomplete="off" enterkeyhint="done">
 <button class="key primary" type="submit">Add</button>
 </form>`;
   if (kept) { const f = document.getElementById(kept); if (f) { f.value = keptVal; f.focus(); } }
@@ -226,14 +233,14 @@ function renderItem(id) {
   const it = r.items.find((i) => i.id === id && !i.done);
   if (!it) { $app.innerHTML = '<div class="item"><a class="back" href="#">‹ Today</a><p>That item is no longer on the list.</p></div>'; return; }
   const day = C.dayOf(it, today);
-  const rolled = it.due < today ? C.daysBetween(it.due, today) : 0;
+  const rolled = it.due !== null && it.due < today ? C.daysBetween(it.due, today) : 0;
   $app.innerHTML = `<div class="item" data-id="${esc(it.id)}">
-<a class="back" href="#">‹ ${day === 'today' ? 'Today' : 'Tomorrow'}</a>
+<a class="back" href="#">‹ ${C.DAY_NAME[day]}</a>
 <label><span class="micro">Item</span><textarea id="itext" rows="3">${esc(it.text)}</textarea></label>
 <dl><dt>Added</dt><dd><span class="mono">${esc(it.created || it.due)}</span> ${it.by === 'claude' ? 'by Claude' : 'in the app'}</dd>${rolled >= 2 ? `<dt>Rolled</dt><dd class="mono">${rolled} days</dd>` : ''}</dl>
-<div class="group"><span class="micro">Day</span><span class="seg" role="group" aria-label="Day"><button type="button" data-set-day="today" aria-pressed="${day === 'today'}">Today</button><button type="button" data-set-day="tomorrow" aria-pressed="${day === 'tomorrow'}">Tomorrow</button></span></div>
-<div class="pair"><button type="button" class="key" data-act="finish">Finish</button><button type="button" class="key" data-act="move">Move to ${day === 'today' ? 'tomorrow' : 'today'}</button></div>
-<p class="small">Same as a swipe: right finishes, left moves. Undo shows on the list after either.</p>
+<div class="group"><span class="micro">Day</span><span class="seg" role="group" aria-label="Day">${C.DAYS.map((d) => `<button type="button" data-set-day="${d}" aria-pressed="${day === d}">${C.DAY_NAME[d]}</button>`).join('')}</span></div>
+<div class="pair"><button type="button" class="key" data-act="finish">Finish</button><button type="button" class="key" data-act="move">Move to ${C.DAY_NAME[nextDay(day)].toLowerCase()}</button></div>
+<p class="small">Same as a swipe: left finishes, right moves to ${day === 'today' ? 'tomorrow' : 'today'}${day === 'someday' ? '' : ', right and hold sends it to Some day'}. Undo shows on the list after any of them.</p>
 <button type="button" class="key primary" data-act="save">Save words</button>
 </div>`;
 }
@@ -267,6 +274,7 @@ $app.addEventListener('click', (e) => {
     const rows = [...$app.querySelectorAll('.row')];
     const i = rows.findIndex((r) => r.dataset.id === line.dataset.id);
     if (quick.dataset.act === 'check') { focusAfter = (rows[i + 1] || rows[i - 1])?.dataset.id || null; finish(line.dataset.id); }
+    else if (quick.dataset.act === 'sd') move(line.dataset.id, 'someday');
     else move(line.dataset.id);
     return;
   }
@@ -277,7 +285,7 @@ $app.addEventListener('click', (e) => {
   const id = item.dataset.id;
   const setDay = e.target.closest('[data-set-day]');
   if (setDay) {
-    const due = setDay.dataset.setDay === 'tomorrow' ? C.addDays(today, 1) : today;
+    const due = C.dueFor(setDay.dataset.setDay, today);
     if (shown().items.find((i) => i.id === id)?.due !== due) change(C.setDueChange(id, due));
     return;
   }
@@ -313,16 +321,31 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowUp' && rows[i - 1]) { e.preventDefault(); rows[i - 1].focus(); }
   else if (e.key === 'd' || e.key === 'D') { e.preventDefault(); focusAfter = neighbour(); finish(row.dataset.id); }
   else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); focusAfter = row.dataset.id; move(row.dataset.id); }
+  else if ((e.key === 's' || e.key === 'S') && row.dataset.day !== 'someday') { e.preventDefault(); focusAfter = row.dataset.id; move(row.dataset.id, 'someday'); }
 });
 
-// Swipe (TD-U05): right finishes over an ink layer, left moves over ink-soft.
-var swipe = { el: null, x: 0, y: 0, dx: 0, on: false, suppressClick: false, redraw: false };
-const CLAMP = 120, THRESHOLD = 64;
+// Swipe (TD-U05), Drew's way: right is into the future, left is done.
+//   left past the line          finish, over an ink layer
+//   right past the line         Today to Tomorrow (Tomorrow and Some day come in to Today)
+//   right, then hold there      Some day; the layer fills while held, so the hold can be seen
+// A swipe that starts at the screen's left edge is left to the phone's own Back gesture.
+var swipe = { el: null, x: 0, y: 0, dx: 0, on: false, suppressClick: false, redraw: false, holdTimer: 0, someday: false };
+const CLAMP = 120, THRESHOLD = 64, HOLD_MS = 600, EDGE = 24;
 $app.addEventListener('pointerdown', (e) => {
   const line = e.target.closest('.line');
   if (!line || e.button !== 0 || e.target.closest('[data-act]')) return;
-  Object.assign(swipe, { el: line, x: e.clientX, y: e.clientY, dx: 0, on: false, pid: e.pointerId });
+  if (e.pointerType === 'touch' && e.clientX < EDGE) return;
+  Object.assign(swipe, { el: line, x: e.clientX, y: e.clientY, dx: 0, on: false, pid: e.pointerId, someday: false });
 });
+function underFor(s) {
+  const under = s.el.previousElementSibling, lbl = under.querySelector('.lbl'), day = s.el.dataset.day;
+  if (s.dx < 0) { under.className = 'under done'; lbl.textContent = 'Done ✓'; return; }
+  if (s.someday) { under.className = 'under move someday'; lbl.textContent = '→ Some day'; return; }
+  const holding = s.dx > THRESHOLD && day !== 'someday';
+  under.className = `under move${holding ? ' holding' : ''}`;
+  lbl.textContent = `→ ${C.DAY_NAME[nextDay(day)]}`;
+}
+function holdOff() { clearTimeout(swipe.holdTimer); swipe.holdTimer = 0; }
 
 $app.addEventListener('paste', (e) => {
   const field = e.target.closest('.field');
@@ -348,25 +371,28 @@ $app.addEventListener('pointermove', (e) => {
   }
   s.dx = Math.max(-CLAMP, Math.min(CLAMP, dx));
   s.el.style.transform = `translateX(${s.dx}px)`;
-  const under = s.el.previousElementSibling;
-  if (s.dx >= 0) { under.className = 'under'; under.textContent = 'Done ✓'; }
-  else { under.className = 'under move'; under.textContent = s.el.dataset.day === 'today' ? '→ Tomorrow' : '→ Today'; }
+  // Past the line to the right, holding still starts the Some day timer; coming back stops it.
+  if (s.dx > THRESHOLD && s.el.dataset.day !== 'someday') {
+    if (!s.holdTimer && !s.someday) s.holdTimer = setTimeout(() => { s.holdTimer = 0; if (s.el) { s.someday = true; underFor(s); } }, HOLD_MS);
+  } else { holdOff(); s.someday = false; }
+  underFor(s);
 });
 function endSwipe() {
   const s = swipe;
+  holdOff();
   if (!s.el) return;
-  const el = s.el, id = el.dataset.id;
-  s.el = null;
+  const el = s.el, id = el.dataset.id, someday = s.someday;
+  s.el = null; s.someday = false;
   if (!s.on) return;
   s.suppressClick = true;
   setTimeout(() => { s.suppressClick = false; }, 400);
   el.classList.remove('drag');
-  if (s.dx > THRESHOLD) {
-    el.classList.add('gone'); el.style.transform = 'translateX(110%)';
-    setTimeout(() => finish(id), 220);
-  } else if (s.dx < -THRESHOLD) {
+  if (s.dx < -THRESHOLD) {
     el.classList.add('gone'); el.style.transform = 'translateX(-110%)';
-    setTimeout(() => move(id), 220);
+    setTimeout(() => finish(id), 220);
+  } else if (s.dx > THRESHOLD) {
+    el.classList.add('gone'); el.style.transform = 'translateX(110%)';
+    setTimeout(() => (someday ? move(id, 'someday') : move(id)), 220);
   } else {
     el.classList.add('settle'); el.style.transform = 'translateX(0)';
     if (s.redraw) { s.redraw = false; setTimeout(render, 200); }

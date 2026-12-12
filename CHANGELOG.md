@@ -2,6 +2,13 @@
 
 What changed in each version of Next Ctrl, newest first. Versions are x-numbers until release.
 
+## x0.1.0 — 2026-12-12
+
+- **Some day,** a third list under Today and Tomorrow, for things you think of that have no day yet, like a job for a free Sunday. Some day items don't roll over and never get a "days" count.
+- **Swipes go the way time goes.** On a phone, swipe right to move an item to tomorrow, and keep holding to send it to Some day; the layer under it fills while you hold. Swipe left to finish. A Tomorrow or Some day item swipes right into Today.
+- **Other ways in:** the item page has Today, Tomorrow and Some day; on a computer, point at an item for "→ Some day", or press S. Say "/today … some day" to Claude.
+- A swipe that starts at the very left edge of the phone is left alone, so it doesn't fight the phone's own Back swipe.
+
 ## x0.0.9 — 2026-11-07
 
 - **Renamed Next Ctrl,** to sit with the rest of the WOODWERD Toolkit. You still say `/today` to Claude, and the lists are still Today and Tomorrow. The app moved to [woodwerd.github.io/next-ctrl](https://woodwerd.github.io/next-ctrl/).
