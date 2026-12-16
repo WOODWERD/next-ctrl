@@ -1,9 +1,9 @@
 # Next Ctrl
 
-What to work on next: a list for today, and tomorrow. Say it to Claude from any chat with `/today`, or type it in the app. Anything not finished rolls over to today on its own.
+What to work on next: a list for today, and tomorrow, with Some day for things that have no day yet. Say it to Claude from any chat with `/today`, or type it in the app. Anything not finished rolls over to today on its own.
 
-- **On a phone:** swipe right to finish, swipe left to move it to the other day, tap to change it.
-- **On a computer:** click the circle to finish, or point at an item to move it. Paste a list and each line becomes an item.
+- **On a phone:** swipe left to finish, swipe right to move it to tomorrow (keep holding for Some day), tap to change it.
+- **On a computer:** click the circle to finish, or point at an item to move it to the next day or to Some day. Paste a list and each line becomes an item.
 
 Your list lives in a private GitHub repo that you own, as one `items.json` file. Every change is a commit, so nothing is lost. There's no WOODWERD server and no account.
 

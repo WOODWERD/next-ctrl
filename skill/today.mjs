@@ -5,8 +5,8 @@
 //
 //   node today.mjs setup <owner/name>          save the record repo for this computer
 //   node today.mjs list [--json]               Today, then Tomorrow, numbered
-//   node today.mjs add --today "words" --tomorrow "words" ...   one commit for all of them
-//   node today.mjs done <id>   |  move <id>  |  edit <id> "new words"
+//   node today.mjs add --today "words" --tomorrow "words" --someday "words" ...   one commit for all of them
+//   node today.mjs done <id>  |  move <id> [today|tomorrow|someday]  |  edit <id> "new words"
 //
 // The repo name lives in ~/.config/today/config.json (or TODAY_REPO). No token is
 // kept here; gh's own sign-in is used (TD-R23).
@@ -17,7 +17,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   ymd, view, addChange, finishChange, moveChange, editChange, save, parseRecord, findOpen, dayOf,
-  emptyRecord, RecordError, ConflictError,
+  emptyRecord, RecordError, ConflictError, DAYS, DAY_NAME,
 } from './core.js';
 
 const CONFIG = join(homedir(), '.config', 'today', 'config.json');
@@ -90,22 +90,14 @@ function saveRepo(repo) {
 
 /* ---------- words back to the person (TD-U21 table) ---------- */
 
+const byDay = (items, today) => DAYS.map((d) => [d, items.filter((i) => dayOf(i, today) === d).map((i) => i.text)]).filter(([, t]) => t.length);
+
 export function addedLine(items, today) {
-  const t = items.filter((i) => i.due <= today).map((i) => i.text);
-  const m = items.filter((i) => i.due > today).map((i) => i.text);
-  const parts = [];
-  if (t.length) parts.push(`Added to Today: ${t.join('; ')}.`);
-  if (m.length) parts.push(`${t.length ? 'Tomorrow' : 'Added to Tomorrow'}: ${m.join('; ')}.`);
-  return parts.join(' ');
+  return byDay(items, today).map(([d, t], n) => `${n ? DAY_NAME[d] : `Added to ${DAY_NAME[d]}`}: ${t.join('; ')}.`).join(' ');
 }
 
 export function alreadyLine(items, today) {
-  const t = items.filter((i) => i.due <= today).map((i) => i.text);
-  const m = items.filter((i) => i.due > today).map((i) => i.text);
-  const parts = [];
-  if (t.length) parts.push(`Already on Today: ${t.join('; ')}.`);
-  if (m.length) parts.push(`Already on Tomorrow: ${m.join('; ')}.`);
-  return parts.join(' ');
+  return byDay(items, today).map(([d, t]) => `Already on ${DAY_NAME[d]}: ${t.join('; ')}.`).join(' ');
 }
 
 export function listText(record, today) {
@@ -116,6 +108,11 @@ export function listText(record, today) {
   lines.push('**Tomorrow**');
   if (!v.tomorrow.length) lines.push('Nothing planned.');
   v.tomorrow.forEach((it, n) => lines.push(`${n + 1}. ${it.text}`));
+  // Some day shows only when something is in it, so the daily list stays short.
+  if (v.someday.length) {
+    lines.push('**Some day**');
+    v.someday.forEach((it, n) => lines.push(`${n + 1}. ${it.text}`));
+  }
   return lines.join('\n');
 }
 
@@ -125,7 +122,7 @@ export function parseAddArgs(args) {
   const out = [];
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
-    if (flag !== '--today' && flag !== '--tomorrow') throw new RecordError(`Expected --today or --tomorrow, got ${flag}`);
+    if (flag !== '--today' && flag !== '--tomorrow' && flag !== '--someday') throw new RecordError(`Expected --today, --tomorrow or --someday, got ${flag}`);
     const text = args[++i];
     if (text === undefined) throw new RecordError(`${flag} needs words after it`);
     out.push({ day: flag.slice(2), text });
@@ -155,7 +152,7 @@ export async function run(argv, { store, today = ymd(new Date()), now = Date.now
     const record = got ? parseRecord(got.text) : emptyRecord();
     if (rest.includes('--json')) {
       const v = view(record, today);
-      return JSON.stringify({ today: v.today.map(pick), tomorrow: v.tomorrow.map(pick) }, null, 2);
+      return JSON.stringify({ today: v.today.map(pick), tomorrow: v.tomorrow.map(pick), someday: v.someday.map(pick) }, null, 2);
     }
     return listText(record, today);
   }
@@ -166,12 +163,13 @@ export async function run(argv, { store, today = ymd(new Date()), now = Date.now
     const record = got ? parseRecord(got.text) : emptyRecord();
     const it = record.items.find((i) => i.id === id);
     if (!it) throw new RecordError('That item is no longer on the list.');
+    if (cmd === 'move' && words !== undefined && !DAYS.includes(words)) throw new RecordError('Move to today, tomorrow or someday');
     const change = cmd === 'done' ? finishChange(id)
-      : cmd === 'move' ? moveChange(record, id, today)
+      : cmd === 'move' ? moveChange(record, id, today, words)
       : editChange(id, words);
     const out = await save(store, change, { today, now });
     if (cmd === 'done') return `Done: ${it.text}.`;
-    if (cmd === 'move') return `Moved to ${change.due > today ? 'Tomorrow' : 'Today'}: ${it.text}.`;
+    if (cmd === 'move') return `Moved to ${DAY_NAME[dayOf({ due: change.due }, today)]}: ${it.text}.`;
     return `Changed to: ${out.record.items.find((i) => i.id === id).text}.`;
   }
   throw new RecordError(`Unknown command: ${cmd}`);

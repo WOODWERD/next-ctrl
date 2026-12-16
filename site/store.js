@@ -29,7 +29,7 @@ export function standinStore() {
   const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); const p = (x) => String(x).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
   if (!get(KEY)) {
     const now = Date.now();
-    const mk = (id, text, due, by = 'app') => ({ id, text, due, created: due, done: false, updatedAt: now, by });
+    const mk = (id, text, due, by = 'app') => ({ id, text, due, created: due || day(0), done: false, updatedAt: now, by });
     const record = { version: 1, items: [
       mk('s1', 'call the plumber', day(0), 'claude'),
       mk('s2', 'email Sam the drawings', day(-2), 'claude'),
@@ -37,6 +37,8 @@ export function standinStore() {
       mk('s4', 'water the shop plants', day(0)),
       mk('s5', 'order hinge pins', day(1), 'claude'),
       mk('s6', 'book the truck inspection', day(1)),
+      mk('s7', 'clean out the shop vac', null),
+      mk('s8', 'sort the offcut bin', null, 'claude'),
     ] };
     set(KEY, JSON.stringify({ text: serialize(record), sha: 1 }));
   }
