@@ -2,6 +2,10 @@
 
 What changed in each version of Next Ctrl, newest first. Versions are x-numbers until release.
 
+## x0.1.1 — 2026-12-27
+
+- The All WOODWERD tools menu now sorts the tools by what you want to do: track, label, print, review, control or plan. It's in larger type, and it adds Trace Ctrl, Grid Ctrl, WOODWERD Loop, Redline Ctrl and the Support-free library.
+
 ## x0.1.0 — 2026-12-12
 
 - **Some day,** a third list under Today and Tomorrow, for things you think of that have no day yet, like a job for a free Sunday. Some day items don't roll over and never get a "days" count.
