@@ -7,7 +7,7 @@ What to work on next: a list for today, and tomorrow, with Some day for things t
 
 Your list lives in a private GitHub repo that you own, as one `items.json` file. Every change is a commit, so nothing is lost. There's no WOODWERD server and no account.
 
-**Unlisted beta.** The app is at [woodwerd.github.io/next-ctrl](https://woodwerd.github.io/next-ctrl/). It isn't in the WOODWERD Toolkit's All tools list yet.
+**Public beta.** The app is at [woodwerd.github.io/next-ctrl](https://woodwerd.github.io/next-ctrl/).
 
 ## Set up
 
