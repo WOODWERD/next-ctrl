@@ -2,6 +2,10 @@
 
 What changed in each version of Next Ctrl, newest first. Versions are x-numbers until release.
 
+## x0.1.4 — 2026-12-28
+
+- The page's title says what the tool is for, so searches can find it.
+
 ## x0.1.3 — 2026-12-27
 
 - The All WOODWERD tools menu lists Know Tools, guides to using hand tools correctly.
